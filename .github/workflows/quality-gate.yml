@@ -13,6 +13,16 @@ jobs:
   quality-gate:
     runs-on: ubuntu-latest
     steps:
+      - name: Create ClickUp task
+        run: |
+          TASK_ID=$(curl -s -X POST \
+            -H "Authorization: ${{ secrets.CLICKUP_API_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{"name":"Quality Gate","status":"in progress","assignees":[306896364]}' \
+            "https://api.clickup.com/api/v2/list/901614474113/task" \
+            | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
+          echo "CLICKUP_TASK_ID=$TASK_ID" >> $GITHUB_ENV
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -58,3 +68,13 @@ jobs:
 
       - name: E2E tests
         run: pnpm test:e2e
+
+      - name: Sync ClickUp status
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then STATUS="complete"; else STATUS="in progress"; fi
+          curl -s -X PUT \
+            -H "Authorization: ${{ secrets.CLICKUP_API_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d "{\"status\":\"$STATUS\"}" \
+            "https://api.clickup.com/api/v2/task/$CLICKUP_TASK_ID"
